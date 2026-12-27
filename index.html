@@ -887,7 +887,7 @@ button:hover, select:hover, input:hover { border-color: var(--ink-3); }
 .search-wrap {
   position: relative;
   flex: 1;
-  min-width: 240px;
+  min-width: 200px;
 }
 
 .search-wrap input {
@@ -917,6 +917,53 @@ button:hover, select:hover, input:hover { border-color: var(--ink-3); }
   font-size: 13px;
   padding: 6px 10px;
   min-width: 112px;
+}
+
+.yr-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  padding: 0 6px;
+  height: 33px;
+}
+
+.yr-range:focus-within {
+  border-color: var(--ink);
+}
+
+.yr-range input {
+  width: 54px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink);
+  text-align: center;
+  padding: 4px 0;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+.yr-range input::placeholder {
+  color: var(--ink-faint);
+  font-family: inherit;
+}
+
+.yr-range input::-webkit-outer-spin-button,
+.yr-range input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.yr-tilde {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+  user-select: none;
 }
 
 .btn-reset {
@@ -1446,6 +1493,23 @@ footer .f-mono {
       </div>
       <select id="area" aria-label="지역"><option value="">전국</option></select>
       <select id="tag" aria-label="주제"><option value="">모든 주제</option></select>
+      <select id="era" aria-label="설립·부임 연도">
+        <option value="">전체 연도</option>
+        <option value="2024-2026">2024~2026년</option>
+        <option value="2023-">2023년 이후</option>
+        <option value="2020-2023">2020~2023년</option>
+        <option value="2020-">2020년 이후</option>
+        <option value="2015-2019">2015~2019년</option>
+        <option value="2010-2014">2010~2014년</option>
+        <option value="2000-2009">2000~2009년</option>
+        <option value="1990-1999">1990~1999년</option>
+        <option value="unknown">연도 미상</option>
+      </select>
+      <div class="yr-range" role="group" aria-label="설립·부임 연도 범위">
+        <input type="number" id="yr-from" min="1985" max="2030" step="1" placeholder="시작" aria-label="시작 연도">
+        <span class="yr-tilde" aria-hidden="true">~</span>
+        <input type="number" id="yr-to" min="1985" max="2030" step="1" placeholder="끝" aria-label="끝 연도">
+      </div>
       <select id="sort" aria-label="정렬">
         <option value="inst">기관순</option>
         <option value="yr_desc">설립 최신순</option>
@@ -1519,17 +1583,40 @@ let qTimer=null;
 const BASE_TITLE='대한민국 SLAM 연구실 색인';
 const VALID_MODES=new Set(['전체','명시','확장','과거']);
 
+function parseYearInput(el){
+  const v=el.value.trim();
+  if(!v)return null;
+  const n=parseInt(v,10);
+  return Number.isFinite(n)&&n>=1950&&n<=2035?n:null;
+}
+
+function syncEraSelectFromRange(){
+  if($('era').value==='unknown')return;
+  const yf=parseYearInput($('yr-from'));
+  const yt=parseYearInput($('yr-to'));
+  const key=(yf===null&&yt===null)?'':(yf!==null?yf:'')+'-'+(yt!==null?yt:'');
+  $('era').value=Array.from($('era').options).some(o=>o.value===key)?key:'';
+}
+
 function buildSearchParams(){
   const p=new URLSearchParams();
   const qVal=$('q').value.trim();
   const areaVal=$('area').value;
   const tagVal=$('tag').value;
   const sortVal=$('sort').value;
+  const eraVal=$('era').value;
+  const yFrom=parseYearInput($('yr-from'));
+  const yTo=parseYearInput($('yr-to'));
   if(qVal)p.set('q',qVal);
   if(mode&&mode!=='전체')p.set('mode',mode);
   if(areaVal)p.set('area',areaVal);
   if(activeInst)p.set('inst',activeInst);
   if(tagVal)p.set('tag',tagVal);
+  if(eraVal==='unknown')p.set('era','unknown');
+  else{
+    if(yFrom!==null)p.set('from',String(yFrom));
+    if(yTo!==null)p.set('to',String(yTo));
+  }
   if(sortVal&&sortVal!=='inst')p.set('sort',sortVal);
   if(yes($('years')))p.set('yr','1');
   if(yes($('sch')))p.set('sch','1');
@@ -1543,9 +1630,19 @@ function getStateKey(){
 }
 
 function updateDocTitle(){
+  let yrLabel='';
+  if($('era').value==='unknown')yrLabel='연도 미상';
+  else{
+    const yf=parseYearInput($('yr-from'));
+    const yt=parseYearInput($('yr-to'));
+    if(yf!==null&&yt!==null)yrLabel=yf+'~'+yt+'년';
+    else if(yf!==null)yrLabel=yf+'년 이후';
+    else if(yt!==null)yrLabel=yt+'년 이전';
+  }
   const parts=[
     activeInst||$('area').value,
     $('tag').value,
+    yrLabel,
     mode!=='전체'?mode:'',
     $('q').value.trim()
   ].filter(Boolean).slice(0,3);
@@ -1608,6 +1705,23 @@ function applyStateFromUrl(){
   const tagEl=$('tag');
   const tVal=p.get('tag')||'';
   tagEl.value=Array.from(tagEl.options).some(o=>o.value===tVal)?tVal:'';
+
+  const eraEl=$('era');
+  const eVal=p.get('era')||'';
+  const fRaw=p.get('from')||'';
+  const tRaw=p.get('to')||'';
+  const fNum=/^\d{4}$/.test(fRaw)?parseInt(fRaw,10):null;
+  const tNum=/^\d{4}$/.test(tRaw)?parseInt(tRaw,10):null;
+  if(eVal==='unknown'){
+    eraEl.value='unknown';
+    $('yr-from').value='';
+    $('yr-to').value='';
+  }else{
+    eraEl.value='';
+    $('yr-from').value=(fNum!==null&&fNum>=1950&&fNum<=2035)?String(fNum):'';
+    $('yr-to').value=(tNum!==null&&tNum>=1950&&tNum<=2035)?String(tNum):'';
+    syncEraSelectFromRange();
+  }
 
   const sortEl=$('sort');
   const sVal=p.get('sort')||'inst';
@@ -2053,6 +2167,9 @@ function draw(){
   const terms=rawQ?rawQ.split(/\s+/):[];
   const areaVal=$('area').value;
   const tagVal=$('tag').value;
+  const eraVal=$('era').value;
+  const yFrom=eraVal==='unknown'?null:parseYearInput($('yr-from'));
+  const yTo=eraVal==='unknown'?null:parseYearInput($('yr-to'));
   const sortVal=$('sort').value;
   const onlyYr=yes($('years'));
   const onlySch=yes($('sch'));
@@ -2068,6 +2185,14 @@ function draw(){
     if(onlyYr&&!r.yr)return false;
     if(onlySch&&!r.direct)return false;
     if(tagVal&&!r.tags.includes(tagVal))return false;
+    if(eraVal==='unknown'){
+      if(r.yr||r.estYr)return false;
+    }else if(yFrom!==null||yTo!==null){
+      const effYr=r.yr||r.estYr||0;
+      if(!effYr)return false;
+      if(yFrom!==null&&effYr<yFrom)return false;
+      if(yTo!==null&&effYr>yTo)return false;
+    }
     if(terms.length){
       const hay=[r.code,r.u,r.city,r.l,r.p,r.en,r.school,r.grad,r.yr,r.type,r.topic,r.note,r.loc,...r.tags].join(' ').toLowerCase();
       if(!terms.every(t=>hay.includes(t)))return false;
@@ -2175,6 +2300,48 @@ $('q').addEventListener('blur',()=>{
   syncUrl('push');
 });
 for(const id of ['sort','tag'])$(id).oninput=()=>commit('push');
+$('era').oninput=()=>{
+  const v=$('era').value;
+  if(!v||v==='unknown'){
+    $('yr-from').value='';
+    $('yr-to').value='';
+  }else{
+    const [a,b]=v.split('-');
+    $('yr-from').value=a||'';
+    $('yr-to').value=b||'';
+  }
+  commit('push');
+};
+for(const id of ['yr-from','yr-to']){
+  $(id).oninput=()=>{
+    if($('era').value==='unknown')$('era').value='';
+    syncEraSelectFromRange();
+    draw();
+    scheduleSearchHistory();
+  };
+  $(id).addEventListener('change',()=>{
+    if($('era').value==='unknown')$('era').value='';
+    syncEraSelectFromRange();
+    cancelSearchTimer();
+    draw();
+    syncUrl('push');
+  });
+  $(id).addEventListener('blur',()=>{
+    if($('era').value==='unknown')$('era').value='';
+    syncEraSelectFromRange();
+    cancelSearchTimer();
+    syncUrl('push');
+  });
+  $(id).addEventListener('keydown',e=>{
+    if(e.key==='Enter'){
+      if($('era').value==='unknown')$('era').value='';
+      syncEraSelectFromRange();
+      cancelSearchTimer();
+      draw();
+      syncUrl('push');
+    }
+  });
+}
 $('area').oninput=()=>{ activeInst=''; commit('push'); };
 
 $('map-clear-inst').onclick=()=>{ activeInst=''; commit('push'); };
@@ -2198,7 +2365,9 @@ document.addEventListener('click',e=>{
 
 $('reset').onclick=()=>{
   $('q').value='';
-  ['sort','area','tag'].forEach(id=>$(id).selectedIndex=0);
+  ['sort','area','tag','era'].forEach(id=>$(id).selectedIndex=0);
+  $('yr-from').value='';
+  $('yr-to').value='';
   mode='전체';
   activeInst='';
   modeButtons.forEach(b=>set(b,b.dataset.mode==='전체'));
