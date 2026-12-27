@@ -1435,6 +1435,7 @@ footer .f-mono {
           <button id="view-table" aria-pressed="true">표</button>
           <button id="view-card" aria-pressed="false">카드</button>
         </div>
+        <button class="btn-export" id="copy-link" title="현재 검색·필터 링크 복사">링크 복사</button>
         <button class="btn-export" id="export-csv">CSV</button>
       </div>
     </div>
@@ -1513,6 +1514,124 @@ let mode='전체';
 let view='table';
 let activeInst='';
 let currentList=[];
+let lastUrlKey='';
+let qTimer=null;
+const BASE_TITLE='대한민국 SLAM 연구실 색인';
+const VALID_MODES=new Set(['전체','명시','확장','과거']);
+
+function buildSearchParams(){
+  const p=new URLSearchParams();
+  const qVal=$('q').value.trim();
+  const areaVal=$('area').value;
+  const tagVal=$('tag').value;
+  const sortVal=$('sort').value;
+  if(qVal)p.set('q',qVal);
+  if(mode&&mode!=='전체')p.set('mode',mode);
+  if(areaVal)p.set('area',areaVal);
+  if(activeInst)p.set('inst',activeInst);
+  if(tagVal)p.set('tag',tagVal);
+  if(sortVal&&sortVal!=='inst')p.set('sort',sortVal);
+  if(yes($('years')))p.set('yr','1');
+  if(yes($('sch')))p.set('sch','1');
+  if(view==='card')p.set('view','card');
+  if($('map-grid').hidden)p.set('map','0');
+  return p;
+}
+
+function getStateKey(){
+  return buildSearchParams().toString();
+}
+
+function updateDocTitle(){
+  const parts=[
+    activeInst||$('area').value,
+    $('tag').value,
+    mode!=='전체'?mode:'',
+    $('q').value.trim()
+  ].filter(Boolean).slice(0,3);
+  document.title=parts.length?parts.join(' · ')+' — '+BASE_TITLE:BASE_TITLE;
+}
+
+function syncUrl(kind){
+  const qs=getStateKey();
+  if(kind==='push'&&qs===lastUrlKey){
+    updateDocTitle();
+    return;
+  }
+  lastUrlKey=qs;
+  updateDocTitle();
+  const nextUrl=location.pathname+(qs?'?'+qs:'');
+  try{
+    if(kind==='push')history.pushState({qs},'',nextUrl);
+    else history.replaceState({qs},'',nextUrl);
+  }catch(_){
+    const nextHash=qs?'#'+qs:'';
+    if(location.hash!==nextHash)location.hash=nextHash;
+  }
+}
+
+function cancelSearchTimer(){
+  if(qTimer!==null){
+    clearTimeout(qTimer);
+    qTimer=null;
+  }
+}
+
+function scheduleSearchHistory(){
+  cancelSearchTimer();
+  qTimer=setTimeout(()=>{
+    qTimer=null;
+    syncUrl('push');
+  },500);
+}
+
+function commit(kind='push'){
+  cancelSearchTimer();
+  draw();
+  syncUrl(kind);
+}
+
+function applyStateFromUrl(){
+  let raw=location.search?location.search.slice(1):'';
+  if(!raw&&location.hash.length>1&&location.hash.includes('=')){
+    raw=location.hash.slice(1);
+  }
+  const p=new URLSearchParams(raw);
+  const m=p.get('mode')||'전체';
+  mode=VALID_MODES.has(m)?m:'전체';
+  modeButtons.forEach(b=>set(b,b.dataset.mode===mode));
+
+  const areaEl=$('area');
+  const aVal=p.get('area')||'';
+  areaEl.value=Array.from(areaEl.options).some(o=>o.value===aVal)?aVal:'';
+
+  const tagEl=$('tag');
+  const tVal=p.get('tag')||'';
+  tagEl.value=Array.from(tagEl.options).some(o=>o.value===tVal)?tVal:'';
+
+  const sortEl=$('sort');
+  const sVal=p.get('sort')||'inst';
+  sortEl.value=Array.from(sortEl.options).some(o=>o.value===sVal)?sVal:'inst';
+
+  const iVal=p.get('inst')||'';
+  activeInst=iVal&&R.some(r=>r.u===iVal)?iVal:'';
+
+  $('q').value=p.get('q')||'';
+  set($('years'),p.get('yr')==='1');
+  set($('sch'),p.get('sch')==='1');
+
+  view=p.get('view')==='card'?'card':'table';
+  set($('view-table'),view==='table');
+  set($('view-card'),view==='card');
+
+  const collapsed=p.get('map')==='0';
+  $('map-grid').hidden=collapsed;
+  $('map-toggle').setAttribute('aria-expanded',String(!collapsed));
+  $('map-toggle').textContent=collapsed?'지도 펼치기':'지도 접기';
+
+  lastUrlKey=getStateKey();
+  updateDocTitle();
+}
 
 const modeButtons=Array.from(document.querySelectorAll('#mode [data-mode]'));
 
@@ -1542,7 +1661,7 @@ for(const t of sortedTopics){
   b.innerHTML=esc(t)+' <span class="c-num">'+topicCounts[t]+'</span>';
   b.onclick=()=>{
     $('tag').value=$('tag').value===t?'':t;
-    draw();
+    commit('push');
   };
   chipWrap.appendChild(b);
   chipEls.push(b);
@@ -1594,12 +1713,12 @@ function toggleAreaFilter(area){
   if(!hasOpt)return;
   sel.value=sel.value===area?'':area;
   activeInst='';
-  draw();
+  commit('push');
 }
 
 function toggleInstFilter(inst){
   activeInst=activeInst===inst?'':inst;
-  draw();
+  commit('push');
 }
 
 function bindInteractive(el,onActivate,onHoverHtml){
@@ -2026,27 +2145,39 @@ modeButtons.forEach(b=>{
   b.onclick=()=>{
     mode=b.dataset.mode;
     modeButtons.forEach(x=>set(x,x===b));
-    draw();
+    commit('push');
   };
 });
-$('years').onclick=()=>{ set($('years'),!yes($('years'))); draw(); };
-$('sch').onclick=()=>{ set($('sch'),!yes($('sch'))); draw(); };
+$('years').onclick=()=>{ set($('years'),!yes($('years'))); commit('push'); };
+$('sch').onclick=()=>{ set($('sch'),!yes($('sch'))); commit('push'); };
 $('view-table').onclick=()=>{
   view='table';
   set($('view-table'),true);
   set($('view-card'),false);
-  draw();
+  commit('push');
 };
 $('view-card').onclick=()=>{
   view='card';
   set($('view-card'),true);
   set($('view-table'),false);
-  draw();
+  commit('push');
 };
-for(const id of ['q','sort','tag'])$(id).oninput=draw;
-$('area').oninput=()=>{ activeInst=''; draw(); };
+$('q').oninput=()=>{
+  draw();
+  scheduleSearchHistory();
+};
+$('q').addEventListener('change',()=>{
+  cancelSearchTimer();
+  syncUrl('push');
+});
+$('q').addEventListener('blur',()=>{
+  cancelSearchTimer();
+  syncUrl('push');
+});
+for(const id of ['sort','tag'])$(id).oninput=()=>commit('push');
+$('area').oninput=()=>{ activeInst=''; commit('push'); };
 
-$('map-clear-inst').onclick=()=>{ activeInst=''; draw(); };
+$('map-clear-inst').onclick=()=>{ activeInst=''; commit('push'); };
 $('map-toggle').onclick=()=>{
   const g=$('map-grid');
   const open=g.hidden;
@@ -2054,6 +2185,7 @@ $('map-toggle').onclick=()=>{
   $('map-toggle').setAttribute('aria-expanded',String(open));
   $('map-toggle').textContent=open?'지도 펼치기':'지도 접기';
   hideTooltip();
+  commit('push');
 };
 
 document.addEventListener('click',e=>{
@@ -2061,7 +2193,7 @@ document.addEventListener('click',e=>{
   if(!btn)return;
   const t=btn.dataset.pickTag;
   $('tag').value=$('tag').value===t?'':t;
-  draw();
+  commit('push');
 });
 
 $('reset').onclick=()=>{
@@ -2072,7 +2204,35 @@ $('reset').onclick=()=>{
   modeButtons.forEach(b=>set(b,b.dataset.mode==='전체'));
   set($('years'),false);
   set($('sch'),false);
-  draw();
+  commit('push');
+};
+
+$('copy-link').onclick=async ()=>{
+  cancelSearchTimer();
+  syncUrl('replace');
+  const btn=$('copy-link');
+  const url=location.href;
+  let ok=false;
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(url);
+      ok=true;
+    }
+  }catch(_){}
+  if(!ok){
+    try{
+      const ta=document.createElement('textarea');
+      ta.value=url;
+      ta.style.position='fixed';
+      ta.style.opacity='0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok=document.execCommand('copy');
+      ta.remove();
+    }catch(_){}
+  }
+  btn.textContent=ok?'복사됨 ✓':'주소 복사 실패';
+  setTimeout(()=>{ btn.textContent='링크 복사'; },1500);
 };
 
 $('export-csv').onclick=()=>{
@@ -2099,14 +2259,35 @@ document.addEventListener('keydown',e=>{
   if(e.key==='/'&&document.activeElement!==$('q')&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)){
     e.preventDefault();
     $('q').focus();
+  }else if(e.key==='Enter'&&document.activeElement===$('q')){
+    cancelSearchTimer();
+    syncUrl('push');
   }else if(e.key==='Escape'&&document.activeElement===$('q')){
     $('q').value='';
     $('q').blur();
+    commit('push');
+  }
+});
+
+window.addEventListener('popstate',()=>{
+  cancelSearchTimer();
+  hideTooltip();
+  applyStateFromUrl();
+  draw();
+});
+
+window.addEventListener('hashchange',()=>{
+  if(location.protocol==='file:'&&!location.search){
+    cancelSearchTimer();
+    hideTooltip();
+    applyStateFromUrl();
     draw();
   }
 });
 
+applyStateFromUrl();
 draw();
+syncUrl('replace');
 </script>
 </body>
 </html>
