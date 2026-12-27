@@ -442,16 +442,87 @@ button:hover, select:hover, input:hover { border-color: var(--ink-3); }
   height: 100%;
   max-height: 540px;
   user-select: none;
+  touch-action: pan-y;
+}
+
+.map-svg.is-zoomed {
+  touch-action: none;
+  cursor: grab;
+}
+
+.map-svg.is-panning,
+.map-svg.is-panning * {
+  cursor: grabbing !important;
 }
 
 .map-svg-cap {
   max-height: 520px;
 }
 
+.map-svg:not(.is-detail) .map-lbl-zoom {
+  display: none;
+}
+
+.map-lbl.is-collided {
+  display: none;
+}
+
+.map-zoom-ctrl {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(253, 252, 250, 0.94);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 1px 4px rgba(20, 20, 19, 0.08);
+  overflow: hidden;
+  backdrop-filter: blur(4px);
+}
+
+.map-zoom-ctrl button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-zoom-ctrl button + button {
+  border-left: 1px solid var(--rule-soft);
+}
+
+.map-zoom-ctrl button:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.map-zoom-ctrl button:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.map-zoom-ctrl .mz-reset {
+  font-size: 11px;
+  min-width: 36px;
+  font-variant-numeric: tabular-nums;
+}
+
 .prov {
   stroke: #fdfcfa;
   stroke-width: 0.95;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
   cursor: pointer;
   transition: fill 150ms ease, stroke 140ms ease, opacity 140ms ease;
 }
@@ -501,12 +572,13 @@ button:hover, select:hover, input:hover { border-color: var(--ink-3); }
   stroke: var(--ink-2);
   stroke-width: 1.1;
   stroke-dasharray: 3.5 2.5;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
 .cap-zoom-lbl {
   font-family: var(--font-mono);
-  font-size: 8.5px;
+  font-size: calc(8.5px * var(--lbl-k, 1));
   font-weight: 600;
   fill: var(--ink-2);
   pointer-events: none;
@@ -516,11 +588,12 @@ button:hover, select:hover, input:hover { border-color: var(--ink-3); }
   fill: #efece5;
   stroke: var(--rule);
   stroke-width: 0.9;
+  vector-effect: non-scaling-stroke;
 }
 
 .ull-lbl {
   font-family: var(--font-mono);
-  font-size: 8px;
+  font-size: calc(8px * var(--lbl-k, 1));
   fill: var(--ink-3);
   pointer-events: none;
 }
@@ -530,6 +603,10 @@ button:hover, select:hover, input:hover { border-color: var(--ink-3); }
   fill-opacity: 0.84;
   stroke: #fdfcfa;
   stroke-width: 1.15;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(var(--dot-k, 1));
   cursor: pointer;
   transition: fill 140ms ease, fill-opacity 140ms ease, opacity 140ms ease, stroke 140ms ease;
 }
@@ -554,28 +631,34 @@ button:hover, select:hover, input:hover { border-color: var(--ink-3); }
 
 .map-lbl {
   font-family: var(--font-sans);
-  font-size: 9.2px;
+  font-size: calc(9.2px * var(--lbl-k, 1));
   font-weight: 600;
   fill: var(--ink);
   paint-order: stroke;
   stroke: rgba(253, 252, 250, 0.92);
   stroke-width: 2.8px;
   stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
 .map-lbl-cap {
-  font-size: 9.8px;
+  font-size: calc(9.8px * var(--lbl-k, 1));
+}
+
+.map-lbl-nat {
+  font-size: calc(8.4px * var(--lbl-k, 1));
 }
 
 .map-lbl-muted {
   font-family: var(--font-mono);
-  font-size: 8.2px;
+  font-size: calc(8.2px * var(--lbl-k, 1));
   font-weight: 500;
   fill: var(--ink-3);
   paint-order: stroke;
   stroke: rgba(244, 241, 234, 0.9);
   stroke-width: 2.2px;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
@@ -1316,6 +1399,15 @@ footer .f-mono {
   .map-grid {
     grid-template-columns: 1fr;
   }
+  .map-zoom-ctrl button {
+    min-width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+  .map-zoom-ctrl .mz-reset {
+    min-width: 42px;
+    font-size: 11.5px;
+  }
   .method-grid {
     grid-template-columns: 1fr;
     gap: 8px;
@@ -1419,15 +1511,25 @@ footer .f-mono {
   </div>
   <div class="map-grid" id="map-grid">
     <div class="map-panel">
-      <div class="map-panel-cap"><b>전국 분포</b><span class="cap-hint">시·도 클릭: 지역 필터</span></div>
+      <div class="map-panel-cap"><b>전국 분포</b><span class="cap-hint">클릭: 필터 · 휠/핀치: 확대</span></div>
       <div class="map-svg-wrap">
         <svg id="svg-national" class="map-svg" viewBox="0 0 330 540" role="img" aria-label="대한민국 전국 SLAM 연구실 분포 지도"></svg>
+        <div class="map-zoom-ctrl" id="zoom-ctrl-national" role="group" aria-label="전국 지도 확대 조절">
+          <button type="button" data-zoom="in" aria-label="전국 지도 확대" title="확대">+</button>
+          <button type="button" data-zoom="out" aria-label="전국 지도 축소" title="축소" disabled>−</button>
+          <button type="button" class="mz-reset" data-zoom="reset" aria-label="전국 지도 원래 크기" title="원래 크기" disabled>1×</button>
+        </div>
       </div>
     </div>
     <div class="map-panel">
-      <div class="map-panel-cap"><b>수도권 확대</b><span class="cap-hint">점 클릭: 기관 필터</span></div>
+      <div class="map-panel-cap"><b>수도권 확대</b><span class="cap-hint">점 클릭: 기관 · 휠/핀치: 확대</span></div>
       <div class="map-svg-wrap">
         <svg id="svg-capital" class="map-svg map-svg-cap" viewBox="0 0 400 410" role="img" aria-label="수도권 서울 경기 인천 SLAM 연구실 분포 확대 지도"></svg>
+        <div class="map-zoom-ctrl" id="zoom-ctrl-capital" role="group" aria-label="수도권 지도 확대 조절">
+          <button type="button" data-zoom="in" aria-label="수도권 지도 확대" title="확대">+</button>
+          <button type="button" data-zoom="out" aria-label="수도권 지도 축소" title="축소" disabled>−</button>
+          <button type="button" class="mz-reset" data-zoom="reset" aria-label="수도권 지도 원래 크기" title="원래 크기" disabled>1×</button>
+        </div>
       </div>
     </div>
     <div class="map-panel map-panel-bars">
@@ -1992,6 +2094,273 @@ function initMapLayers(){
 
 initMapLayers();
 
+function attachMapZoom(svg,baseW,baseH,ctrlEl,detailThreshold,labelsG){
+  const MIN_K=1,MAX_K=8;
+  const st={k:1,vx:0,vy:0,suppressClick:false,suppressTimer:null,lastTouch:0,mousePan:null,touchMode:'none',prevX:0,prevY:0,moved:0,prevMidX:0,prevMidY:0,prevDist:0,declutterRaf:0};
+  const btnIn=ctrlEl.querySelector('[data-zoom="in"]');
+  const btnOut=ctrlEl.querySelector('[data-zoom="out"]');
+  const btnReset=ctrlEl.querySelector('[data-zoom="reset"]');
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+
+  function declutterLabels(){
+    if(!labelsG)return;
+    const els=Array.from(labelsG.querySelectorAll('.map-lbl'));
+    for(const el of els)el.classList.remove('is-collided');
+    if(st.k<detailThreshold)return;
+    const sr=svg.getBoundingClientRect();
+    if(!sr.width||!sr.height)return;
+    els.sort((a,b)=>((Number(b.dataset.prio||0)-Number(a.dataset.prio||0))||(Number(b.dataset.n||0)-Number(a.dataset.n||0))));
+    const placed=[];
+    for(const el of els){
+      const r=el.getBoundingClientRect();
+      if(!r.width||!r.height)continue;
+      if(r.right<sr.left||r.left>sr.right||r.bottom<sr.top||r.top>sr.bottom)continue;
+      const box={l:r.left-4,r:r.right+4,t:r.top-2,b:r.bottom+2};
+      if(placed.some(p=>!(box.r<p.l||box.l>p.r||box.b<p.t||box.t>p.b))){
+        el.classList.add('is-collided');
+      }else{
+        placed.push(box);
+      }
+    }
+  }
+
+  function scheduleDeclutter(){
+    if(st.declutterRaf)cancelAnimationFrame(st.declutterRaf);
+    st.declutterRaf=requestAnimationFrame(()=>{
+      st.declutterRaf=0;
+      declutterLabels();
+    });
+  }
+
+  function applyView(){
+    const vw=baseW/st.k;
+    const vh=baseH/st.k;
+    st.vx=clamp(st.vx,0,Math.max(0,baseW-vw));
+    st.vy=clamp(st.vy,0,Math.max(0,baseH-vh));
+    svg.setAttribute('viewBox',st.vx.toFixed(2)+' '+st.vy.toFixed(2)+' '+vw.toFixed(2)+' '+vh.toFixed(2));
+    const dotK=1/Math.pow(st.k,0.72);
+    const lblK=1/Math.pow(st.k,0.88);
+    svg.style.setProperty('--dot-k',dotK.toFixed(3));
+    svg.style.setProperty('--lbl-k',lblK.toFixed(3));
+    const zoomed=st.k>1.001;
+    svg.classList.toggle('is-zoomed',zoomed);
+    svg.classList.toggle('is-detail',st.k>=detailThreshold);
+    btnIn.disabled=st.k>=MAX_K-0.01;
+    btnOut.disabled=!zoomed;
+    btnReset.disabled=!zoomed;
+    btnReset.textContent=zoomed?(st.k.toFixed(1).replace(/\.0$/,'')+'×'):'1×';
+    scheduleDeclutter();
+  }
+
+  function clientToSvg(cx,cy){
+    const ctm=svg.getScreenCTM();
+    if(ctm&&ctm.a&&ctm.d){
+      const pt=svg.createSVGPoint();
+      pt.x=cx;pt.y=cy;
+      const p=pt.matrixTransform(ctm.inverse());
+      return {x:p.x,y:p.y};
+    }
+    const r=svg.getBoundingClientRect();
+    return {
+      x:st.vx+((cx-r.left)/(r.width||1))*(baseW/st.k),
+      y:st.vy+((cy-r.top)/(r.height||1))*(baseH/st.k)
+    };
+  }
+
+  function zoomAt(nextK,cx,cy){
+    const k1=clamp(nextK,MIN_K,MAX_K);
+    const curW=baseW/st.k,curH=baseH/st.k;
+    let f,rx,ry;
+    if(cx==null||cy==null){
+      f={x:st.vx+curW/2,y:st.vy+curH/2};
+      rx=0.5;ry=0.5;
+    }else{
+      f=clientToSvg(cx,cy);
+      rx=(f.x-st.vx)/curW;
+      ry=(f.y-st.vy)/curH;
+    }
+    const nextW=baseW/k1,nextH=baseH/k1;
+    st.k=k1;
+    st.vx=f.x-rx*nextW;
+    st.vy=f.y-ry*nextH;
+    applyView();
+  }
+
+  function panByPx(dxPx,dyPx){
+    const ctm=svg.getScreenCTM();
+    const r=svg.getBoundingClientRect();
+    const sx=(ctm&&ctm.a)?ctm.a:((r.width/(baseW/st.k))||1);
+    const sy=(ctm&&ctm.d)?ctm.d:((r.height/(baseH/st.k))||1);
+    st.vx-=dxPx/sx;
+    st.vy-=dyPx/sy;
+    applyView();
+  }
+
+  function armSuppressClick(){
+    st.suppressClick=true;
+    clearTimeout(st.suppressTimer);
+    st.suppressTimer=setTimeout(()=>{st.suppressClick=false;},160);
+  }
+
+  function reset(){
+    st.k=1;st.vx=0;st.vy=0;
+    svg.classList.remove('is-panning');
+    applyView();
+  }
+
+  svg.addEventListener('click',e=>{
+    if(st.suppressClick){
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      st.suppressClick=false;
+    }
+  },true);
+
+  svg.addEventListener('wheel',e=>{
+    if(!e.ctrlKey&&e.deltaY>0&&st.k<=1.001)return;
+    e.preventDefault();
+    hideTooltip();
+    const coeff=e.ctrlKey?0.01:0.0022;
+    const factor=clamp(Math.exp(-e.deltaY*coeff),0.65,1.55);
+    zoomAt(st.k*factor,e.clientX,e.clientY);
+  },{passive:false});
+
+  svg.addEventListener('mousedown',e=>{
+    if(st.k<=1.001||e.button!==0)return;
+    if(performance.now()-st.lastTouch<=500)return;
+    st.mousePan={prevX:e.clientX,prevY:e.clientY,moved:0};
+    e.preventDefault();
+  });
+
+  window.addEventListener('mousemove',e=>{
+    if(!st.mousePan)return;
+    const dx=e.clientX-st.mousePan.prevX;
+    const dy=e.clientY-st.mousePan.prevY;
+    st.mousePan.moved+=Math.hypot(dx,dy);
+    if(st.mousePan.moved>4){
+      svg.classList.add('is-panning');
+      hideTooltip();
+      panByPx(dx,dy);
+    }
+    st.mousePan.prevX=e.clientX;
+    st.mousePan.prevY=e.clientY;
+  });
+
+  window.addEventListener('mouseup',()=>{
+    if(!st.mousePan)return;
+    if(st.mousePan.moved>4)armSuppressClick();
+    st.mousePan=null;
+    svg.classList.remove('is-panning');
+  });
+
+  svg.addEventListener('dblclick',e=>{
+    if(e.target.closest('.prov, .bubble'))return;
+    e.preventDefault();
+    hideTooltip();
+    zoomAt(st.k>=4?1:st.k*1.8,e.clientX,e.clientY);
+  });
+
+  svg.addEventListener('touchstart',e=>{
+    st.lastTouch=performance.now();
+    if(e.touches.length>=2){
+      e.preventDefault();
+      hideTooltip();
+      const t0=e.touches[0],t1=e.touches[1];
+      st.touchMode='pinch';
+      st.prevMidX=(t0.clientX+t1.clientX)/2;
+      st.prevMidY=(t0.clientY+t1.clientY)/2;
+      st.prevDist=Math.hypot(t1.clientX-t0.clientX,t1.clientY-t0.clientY);
+      st.suppressClick=true;
+      clearTimeout(st.suppressTimer);
+      svg.classList.add('is-panning');
+    }else if(e.touches.length===1&&st.k>1.001){
+      st.touchMode='pan';
+      st.prevX=e.touches[0].clientX;
+      st.prevY=e.touches[0].clientY;
+      st.moved=0;
+    }else{
+      st.touchMode='none';
+    }
+  },{passive:false});
+
+  svg.addEventListener('touchmove',e=>{
+    st.lastTouch=performance.now();
+    if(st.touchMode==='pinch'&&e.touches.length>=2){
+      e.preventDefault();
+      hideTooltip();
+      const t0=e.touches[0],t1=e.touches[1];
+      const midX=(t0.clientX+t1.clientX)/2;
+      const midY=(t0.clientY+t1.clientY)/2;
+      const dist=Math.hypot(t1.clientX-t0.clientX,t1.clientY-t0.clientY);
+      if(st.prevDist>4&&dist>4){
+        const fPrev=clientToSvg(st.prevMidX,st.prevMidY);
+        const fNow=clientToSvg(midX,midY);
+        const curW=baseW/st.k,curH=baseH/st.k;
+        const u=(fNow.x-st.vx)/curW;
+        const v=(fNow.y-st.vy)/curH;
+        const k1=clamp(st.k*(dist/st.prevDist),MIN_K,MAX_K);
+        const nextW=baseW/k1,nextH=baseH/k1;
+        st.k=k1;
+        st.vx=fPrev.x-u*nextW;
+        st.vy=fPrev.y-v*nextH;
+        applyView();
+      }
+      st.prevMidX=midX;st.prevMidY=midY;st.prevDist=dist;
+    }else if(st.touchMode==='pan'&&e.touches.length===1&&st.k>1.001){
+      e.preventDefault();
+      const tx=e.touches[0].clientX,ty=e.touches[0].clientY;
+      const dx=tx-st.prevX,dy=ty-st.prevY;
+      st.moved+=Math.hypot(dx,dy);
+      if(st.moved>5){
+        hideTooltip();
+        svg.classList.add('is-panning');
+        st.suppressClick=true;
+        clearTimeout(st.suppressTimer);
+      }
+      panByPx(dx,dy);
+      st.prevX=tx;st.prevY=ty;
+    }
+  },{passive:false});
+
+  function onTouchEnd(e){
+    st.lastTouch=performance.now();
+    if(e.touches.length>=2){
+      const t0=e.touches[0],t1=e.touches[1];
+      st.touchMode='pinch';
+      st.prevMidX=(t0.clientX+t1.clientX)/2;
+      st.prevMidY=(t0.clientY+t1.clientY)/2;
+      st.prevDist=Math.hypot(t1.clientX-t0.clientX,t1.clientY-t0.clientY);
+    }else if(e.touches.length===1){
+      if(st.k>1.001){
+        st.touchMode='pan';
+        st.prevX=e.touches[0].clientX;
+        st.prevY=e.touches[0].clientY;
+        st.moved=st.suppressClick?99:0;
+      }else{
+        st.touchMode='none';
+      }
+    }else{
+      svg.classList.remove('is-panning');
+      if(st.suppressClick||st.moved>5)armSuppressClick();
+      st.touchMode='none';
+      st.moved=0;
+    }
+  }
+  svg.addEventListener('touchend',onTouchEnd,{passive:false});
+  svg.addEventListener('touchcancel',onTouchEnd,{passive:false});
+
+  btnIn.onclick=()=>{hideTooltip();zoomAt(st.k*1.5,null,null);};
+  btnOut.onclick=()=>{hideTooltip();zoomAt(st.k/1.5,null,null);};
+  btnReset.onclick=()=>{hideTooltip();reset();};
+
+  applyView();
+  return {reset,zoomAt,refreshLabels:declutterLabels,getState:()=>({k:st.k,vx:st.vx,vy:st.vy})};
+}
+
+const natZoom=attachMapZoom(natSvg,330,540,$('zoom-ctrl-national'),2.2,natLabelsG);
+const capZoom=attachMapZoom(capSvg,400,410,$('zoom-ctrl-capital'),1.8,capLabelsG);
+window.__mapZoom={nat:natZoom,cap:capZoom};
+
 const CAP_LABELS_ALWAYS=new Set([
   '서울대','고려대','서울과기대','연세대','국민대','서강대','한양대',
   '광운대','세종대','중앙대','건국대','가천대','경희대','성균관대',
@@ -2090,6 +2459,19 @@ function updateMap(baseList,filteredList,areaVal,instVal){
     bindInteractive(nb,()=>toggleInstFilter(is.u),()=>instTooltipHtml(is.u));
     natBubblesG.appendChild(nb);
 
+    if(!c.capital){
+      const nlt=svgEl('text',{
+        x:(nx+(c.ndx||0)).toFixed(1),
+        y:(ny+(c.ndy||0)-nr-2).toFixed(1),
+        'text-anchor':'middle',
+        'data-prio':isSel?'2':'0',
+        'data-n':String(n),
+        class:'map-lbl map-lbl-nat map-lbl-zoom'+(isDim?' is-dim':'')
+      });
+      nlt.textContent=c.short+' '+n;
+      natLabelsG.appendChild(nlt);
+    }
+
     // Capital inset bubble
     if(c.capital){
       const [cx0,cy0]=projPt(c.lon,c.lat,MAP_GEO.capital.proj);
@@ -2107,19 +2489,20 @@ function updateMap(baseList,filteredList,areaVal,instVal){
       bindInteractive(cb,()=>toggleInstFilter(is.u),()=>instTooltipHtml(is.u));
       capBubblesG.appendChild(cb);
 
-      if(CAP_LABELS_ALWAYS.has(is.u)||isSel){
-        const lx=cx+(c.lx??0);
-        const ly=cy+(c.ly??(-cr-3));
-        const anc=c.anchor||'middle';
-        const lt=svgEl('text',{
-          x:lx.toFixed(1),
-          y:ly.toFixed(1),
-          'text-anchor':anc,
-          class:'map-lbl map-lbl-cap'+(isDim?' is-dim':'')
-        });
-        lt.textContent=c.short+' '+n;
-        capLabelsG.appendChild(lt);
-      }
+      const alwaysCap=CAP_LABELS_ALWAYS.has(is.u)||isSel;
+      const lx=cx+(c.lx??0);
+      const ly=cy+(c.ly??(-cr-3));
+      const anc=c.anchor||'middle';
+      const lt=svgEl('text',{
+        x:lx.toFixed(1),
+        y:ly.toFixed(1),
+        'text-anchor':anc,
+        'data-prio':isSel?'2':(alwaysCap?'1':'0'),
+        'data-n':String(n),
+        class:'map-lbl map-lbl-cap'+(alwaysCap?'':' map-lbl-zoom')+(isDim?' is-dim':'')
+      });
+      lt.textContent=c.short+' '+n;
+      capLabelsG.appendChild(lt);
     }
   }
 
@@ -2146,6 +2529,8 @@ function updateMap(baseList,filteredList,areaVal,instVal){
       barsEl.appendChild(btn);
     }
   }
+  natZoom.refreshLabels();
+  capZoom.refreshLabels();
 }
 
 function badgeClass(g){
@@ -2353,6 +2738,10 @@ $('map-toggle').onclick=()=>{
   $('map-toggle').textContent=open?'지도 펼치기':'지도 접기';
   hideTooltip();
   commit('push');
+  if(open){
+    natZoom.refreshLabels();
+    capZoom.refreshLabels();
+  }
 };
 
 document.addEventListener('click',e=>{
@@ -2373,6 +2762,8 @@ $('reset').onclick=()=>{
   modeButtons.forEach(b=>set(b,b.dataset.mode==='전체'));
   set($('years'),false);
   set($('sch'),false);
+  natZoom.reset();
+  capZoom.reset();
   commit('push');
 };
 
