@@ -1878,8 +1878,13 @@ function applyStateFromUrl(){
   const iVal=p.get('inst')||'';
   activeInst=iVal&&R.some(r=>r.u===iVal)?iVal:'';
 
+  const instArea=activeInst?(R.find(r=>r.u===activeInst)?.city.split(' ')[0]||''):'';
+  if(instArea&&areaEl.value&&areaEl.value!==instArea&&Array.from(areaEl.options).some(o=>o.value===instArea)){
+    areaEl.value=instArea;
+  }
+
   const rVal=p.get('region')||'';
-  const nextRegion=(rVal&&MAP_GEO.regions&&MAP_GEO.regions[rVal])?rVal:(AREA_TO_REGION[areaEl.value]||'capital');
+  const nextRegion=(rVal&&MAP_GEO.regions&&MAP_GEO.regions[rVal])?rVal:(AREA_TO_REGION[areaEl.value||instArea]||'capital');
   syncRegionFrame(nextRegion);
 
   $('q').value=p.get('q')||'';
@@ -1986,7 +1991,17 @@ function toggleAreaFilter(area){
 }
 
 function toggleInstFilter(inst){
-  activeInst=activeInst===inst?'':inst;
+  if(activeInst===inst){
+    activeInst='';
+  }else{
+    activeInst=inst;
+    const instArea=(lastInstStats[inst]&&lastInstStats[inst].area)||(R.find(r=>r.u===inst)?.city.split(' ')[0]||'');
+    if(instArea){
+      const sel=$('area');
+      if(Array.from(sel.options).some(o=>o.value===instArea))sel.value=instArea;
+      if(AREA_TO_REGION[instArea])syncRegionFrame(AREA_TO_REGION[instArea]);
+    }
+  }
   commit('push');
 }
 
